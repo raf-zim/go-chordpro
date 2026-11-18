@@ -14,6 +14,8 @@ section.tab pre { background: #f6f6f6; padding: 0.6em; border-radius: 4px; overf
 p.line { margin: 0 0 0.6em 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; line-height: 1.1; white-space: pre-wrap; }
 p.line .pair { display: inline-flex; flex-direction: column; align-items: flex-start; vertical-align: bottom; }
 p.line .chord { color: #b00; font-weight: 600; }
+p.line .pair:dir(ltr) > .chord { padding-right: 0.4em; }
+p.line .pair:dir(rtl) > .chord { padding-left: 0.4em; }
 p.line .annotation { color: #06c; font-style: italic; }
 p.line .lyric { white-space: pre; }
 p.comment { margin: 0.4em 0; color: #555; }

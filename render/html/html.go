@@ -31,6 +31,8 @@ section.tab pre { background: #f6f6f6; padding: 0.6em; border-radius: 4px; overf
 p.line { margin: 0 0 0.6em 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; line-height: 1.1; white-space: pre-wrap; }
 p.line .pair { display: inline-flex; flex-direction: column; align-items: flex-start; vertical-align: bottom; }
 p.line .chord { color: #b00; font-weight: 600; }
+p.line .pair:dir(ltr) > .chord { padding-right: 0.4em; }
+p.line .pair:dir(rtl) > .chord { padding-left: 0.4em; }
 p.line .annotation { color: #06c; font-style: italic; }
 p.line .lyric { white-space: pre; }
 p.comment { margin: 0.4em 0; color: #555; }
@@ -202,7 +204,14 @@ func (r *Renderer) writeLine(w *bufio.Writer, line ast.Line) {
 		fmt.Fprintln(w, `  <p class="line" dir="auto">&nbsp;</p>`)
 		return
 	}
-	fmt.Fprint(w, `  <p class="line" dir="auto">`)
+	// A line with no lyric letters (only chords and spaces) gives dir="auto"
+	// nothing to go on, since each chord is its own LTR isolate: it would turn
+	// LTR and left-aligned in an RTL song. It takes the song's direction.
+	if strongDir(lineText(line)) == "" {
+		fmt.Fprint(w, `  <p class="line">`)
+	} else {
+		fmt.Fprint(w, `  <p class="line" dir="auto">`)
+	}
 	// Walk tokens, emitting a "pair" wrapper for each (chord-or-annotation, optional-lyric-run).
 	i := 0
 	for i < len(line.Tokens) {

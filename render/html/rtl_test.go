@@ -59,3 +59,33 @@ func TestCommentsAndLabelsFindTheirDirection(t *testing.T) {
 		}
 	}
 }
+
+func TestBidiAuthoringControlsDoNotChangeRendering(t *testing.T) {
+	const (
+		rle = "‫"
+		pdf = "‬"
+		lrm = "‎"
+		lri = "⁦"
+		pdi = "⁩"
+	)
+	plain := "{title: שנים}\n{meta: language Hebrew}\n[Eb]שנים חסומות  [A/F#]שנים בלי רגש\n"
+	want := renderString(t, plain, render.Options{NoStyle: true})
+	for name, authored := range map[string]string{
+		"LRM recipe": "{title: שנים}\n{meta: language Hebrew}\n" + rle + lrm + "[Eb]" + lrm + "שנים חסומות  " + lrm + "[A/F#]" + lrm + "שנים בלי רגש" + pdf + "\n",
+		"LRI recipe": "{title: שנים}\n{meta: language Hebrew}\n" + rle + lri + "[Eb]" + pdi + "שנים חסומות  " + lri + "[A/F#]" + pdi + "שנים בלי רגש" + pdf + "\n",
+	} {
+		if got := renderString(t, authored, render.Options{NoStyle: true}); got != want {
+			t.Errorf("%s changed rendering:\nplain:\n%s\nauthored:\n%s", name, want, got)
+		}
+	}
+}
+
+func TestChordOnlyLineTakesTheSongDirection(t *testing.T) {
+	out := renderString(t, "{title: שנים}\n[Am] [G] [F] [E7]\n[Am]שנים חסומות\n", render.Options{NoStyle: true})
+	if !strings.Contains(out, `<p class="line"><span class="pair"><span class="chord" dir="ltr" data-chord="Am">`) {
+		t.Errorf("chord-only line should have no dir=auto (it would turn LTR and left-aligned):\n%s", out)
+	}
+	if !strings.Contains(out, `<p class="line" dir="auto"><span class="pair"><span class="chord" dir="ltr" data-chord="Am">Am</span><span class="lyric">שנים`) {
+		t.Errorf("lyric line should keep dir=auto:\n%s", out)
+	}
+}

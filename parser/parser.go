@@ -32,6 +32,15 @@ func ParseString(s string) (*ast.Song, error) {
 	return Parse(strings.NewReader(s))
 }
 
+// bidiAuthoringControls are display aids for editing mixed-direction source.
+// They do not contribute lyrics or chord positions, so parsing ignores them.
+// Tablature is exempt and remains byte-for-byte preserved by handleLine.
+var bidiAuthoringControls = strings.NewReplacer(
+	"‎", "", "‏", "", // LRM, RLM
+	"‪", "", "‫", "", "‬", "", "‭", "", "‮", "", // LRE, RLE, PDF, LRO, RLO
+	"⁦", "", "⁧", "", "⁨", "", "⁩", "", // LRI, RLI, FSI, PDI
+)
+
 type parser struct {
 	song    *ast.Song
 	section *ast.Section // currently open section, if any
@@ -75,6 +84,10 @@ func (p *parser) handleLine(raw string) {
 		}
 		return
 	}
+
+	// Strip source-editor direction aids outside tablature. In particular,
+	// RLE, LRM and PDF can make Hebrew ChordPro readable in Windows editors.
+	raw = bidiAuthoringControls.Replace(raw)
 
 	// Whole-line `#` comments are dropped.
 	if strings.HasPrefix(strings.TrimLeft(raw, " \t"), "#") {
