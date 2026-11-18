@@ -89,3 +89,12 @@ func TestChordOnlyLineTakesTheSongDirection(t *testing.T) {
 		t.Errorf("lyric line should keep dir=auto:\n%s", out)
 	}
 }
+
+func TestHeaderLabelsReadLeftToRightInAnRTLSong(t *testing.T) {
+	out := renderString(t, "{title: שנים}\n{artist: מוניקה סקס}\n{key: G}\n[G]שנים\n", render.Options{NoStyle: true})
+	for _, want := range []string{`<span dir="ltr">Artist: <bdi>מוניקה סקס</bdi></span>`, `<span dir="ltr">Key: <bdi>G</bdi></span>`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s in:\n%s", want, out)
+		}
+	}
+}

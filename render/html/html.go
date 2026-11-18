@@ -119,9 +119,11 @@ func (r *Renderer) writeHeader(w *bufio.Writer, song *ast.Song, dir string) {
 	if st := song.MetaFirst("subtitle"); st != "" {
 		fmt.Fprintf(w, "  <p class=\"subtitle\" dir=\"auto\">%s</p>\n", html.EscapeString(st))
 	}
+	// Each item is an English label and its value: it reads left to right as
+	// a unit, so in a right-to-left song the colon stays after the label.
 	var meta []string
 	if a := song.MetaFirst("artist"); a != "" {
-		meta = append(meta, "Artist: <bdi>"+html.EscapeString(a)+"</bdi>")
+		meta = append(meta, `<span dir="ltr">Artist: <bdi>`+html.EscapeString(a)+"</bdi></span>")
 	}
 	if k := song.MetaFirst("key"); k != "" {
 		shown := k
@@ -130,10 +132,10 @@ func (r *Renderer) writeHeader(w *bufio.Writer, song *ast.Song, dir string) {
 				shown = c.Transpose(r.Transpose, chord.PreferAuto).String()
 			}
 		}
-		meta = append(meta, "Key: <bdi>"+html.EscapeString(shown)+"</bdi>")
+		meta = append(meta, `<span dir="ltr">Key: <bdi>`+html.EscapeString(shown)+"</bdi></span>")
 	}
 	if c := song.MetaFirst("capo"); c != "" {
-		meta = append(meta, "Capo: <bdi>"+html.EscapeString(c)+"</bdi>")
+		meta = append(meta, `<span dir="ltr">Capo: <bdi>`+html.EscapeString(c)+"</bdi></span>")
 	}
 	if len(meta) > 0 {
 		fmt.Fprintf(w, "  <p class=\"meta\">%s</p>\n", strings.Join(meta, " &middot; "))
