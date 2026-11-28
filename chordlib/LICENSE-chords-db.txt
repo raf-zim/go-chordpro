@@ -1,4 +1,4 @@
-The chord shapes in guitar.json come from chords-db
+The chord shapes in guitar.json and ukulele.json come from chords-db
 (https://github.com/tombatossals/chords-db), used under its MIT License:
 
 MIT License

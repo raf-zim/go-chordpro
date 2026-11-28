@@ -53,8 +53,8 @@ func DiagramSVG(d ast.ChordDefinition) string {
 	y := func(row int) int { return diagramTop + row*fretGap }
 	right := x(strings - 1)
 
-	out := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" role="img" aria-label="Chord diagram: %s" fill="none" stroke="currentColor" stroke-width="1">`,
-		width, height, width, height, html.EscapeString(d.Name))
+	out := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" role="img" aria-label="Chord diagram: %s" data-strings="%d" fill="none" stroke="currentColor" stroke-width="1">`,
+		width, height, width, height, html.EscapeString(d.Name), strings)
 	for row := 0; row <= rows; row++ {
 		out += fmt.Sprintf(`<line x1="%d" y1="%d" x2="%d" y2="%d"/>`, x(0), y(row), right, y(row))
 	}

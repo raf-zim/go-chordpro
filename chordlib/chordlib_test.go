@@ -82,3 +82,39 @@ func TestVoicingsAndHigherPositions(t *testing.T) {
 		t.Error("no voicing up the neck for A")
 	}
 }
+
+func TestUkuleleShapes(t *testing.T) {
+	for name, frets := range map[string][]int{
+		"C":  {0, 0, 0, 3},
+		"Am": {2, 0, 0, 0},
+		"F":  {2, 0, 1, 0},
+		"G":  {0, 2, 3, 2},
+		"G7": {0, 2, 1, 2},
+	} {
+		d, ok := LookupFor(Ukulele, name)
+		if !ok || !reflect.DeepEqual(d.Frets, frets) || d.Name != name {
+			t.Errorf("ukulele %s: got %+v %v, want frets %v", name, d, ok, frets)
+		}
+	}
+	// Sharps and flats both find the data's spelling (Db, Gb).
+	for _, pair := range [][2]string{{"C#", "Db"}, {"F#m", "Gbm"}, {"A#7", "Bb7"}} {
+		a, ok1 := LookupFor(Ukulele, pair[0])
+		b, ok2 := LookupFor(Ukulele, pair[1])
+		if !ok1 || !ok2 || !reflect.DeepEqual(a.Frets, b.Frets) {
+			t.Errorf("ukulele %s vs %s: %+v %+v", pair[0], pair[1], a, b)
+		}
+	}
+	// No slash chords and no plain "sus" in the ukulele data: the nearest.
+	if d, ok := LookupFor(Ukulele, "G/B"); !ok || len(d.Frets) != 4 || d.Name != "G/B" {
+		t.Errorf("ukulele G/B: %+v %v", d, ok)
+	}
+	if d, ok := LookupFor(Ukulele, "Dsus"); !ok || len(d.Frets) != 4 {
+		t.Errorf("ukulele Dsus: %+v %v", d, ok)
+	}
+	if _, ok := LookupFor("banjo", "C"); ok {
+		t.Error("banjo should find nothing")
+	}
+	if g, _ := LookupFor(Guitar, "C"); len(g.Frets) != 6 {
+		t.Errorf("guitar C: %+v", g)
+	}
+}

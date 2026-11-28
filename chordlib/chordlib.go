@@ -1,5 +1,6 @@
-// Package chordlib looks up guitar chord shapes by ChordPro chord name, from
-// the chords-db guitar data (MIT License; see LICENSE-chords-db.txt).
+// Package chordlib looks up guitar and ukulele chord shapes by ChordPro
+// chord name, from the chords-db data (MIT License; see
+// LICENSE-chords-db.txt). Ukulele shapes are for standard GCEA tuning.
 package chordlib
 
 import (
@@ -14,6 +15,15 @@ import (
 //go:embed guitar.json
 var guitarJSON []byte
 
+//go:embed ukulele.json
+var ukuleleJSON []byte
+
+// The instruments there are shapes for.
+const (
+	Guitar  = "guitar"
+	Ukulele = "ukulele"
+)
+
 type position struct {
 	Frets    []int `json:"frets"`
 	Fingers  []int `json:"fingers"`
@@ -26,31 +36,43 @@ type entry struct {
 	Positions []position `json:"positions"`
 }
 
-var (
-	loadOnce sync.Once
-	shapes   map[string][]position // "C#|m7" → positions
-)
+type library struct {
+	once   sync.Once
+	data   []byte
+	shapes map[string][]position // "1|m7" (pitch class 1 = C#/Db) → positions
+}
 
-func load() {
+var libraries = map[string]*library{
+	Guitar:  {data: guitarJSON},
+	Ukulele: {data: ukuleleJSON},
+}
+
+func (l *library) load() {
 	var db struct {
 		Chords map[string][]entry `json:"chords"`
 	}
-	if err := json.Unmarshal(guitarJSON, &db); err != nil {
-		panic("chordlib: bad embedded guitar.json: " + err.Error())
+	if err := json.Unmarshal(l.data, &db); err != nil {
+		panic("chordlib: bad embedded chord data: " + err.Error())
 	}
-	shapes = map[string][]position{}
+	l.shapes = map[string][]position{}
 	for _, list := range db.Chords {
 		for _, e := range list {
-			shapes[e.Key+"|"+e.Suffix] = e.Positions
+			if pc, ok := pitch[e.Key]; ok {
+				l.shapes[shapeKey(pc, e.Suffix)] = e.Positions
+			}
 		}
 	}
 }
 
-// The keys chords-db uses, by any spelling of the note.
-var keys = map[string]string{
-	"C": "C", "B#": "C", "C#": "C#", "Db": "C#", "D": "D", "D#": "Eb", "Eb": "Eb",
-	"E": "E", "Fb": "E", "E#": "F", "F": "F", "F#": "F#", "Gb": "F#", "G": "G",
-	"G#": "Ab", "Ab": "Ab", "A": "A", "A#": "Bb", "Bb": "Bb", "B": "B", "Cb": "B",
+func shapeKey(pc int, suffix string) string {
+	return string(rune('a'+pc)) + "|" + suffix
+}
+
+// Every spelling of a note, as its pitch class (C = 0).
+var pitch = map[string]int{
+	"C": 0, "B#": 0, "C#": 1, "Db": 1, "D": 2, "D#": 3, "Eb": 3,
+	"E": 4, "Fb": 4, "E#": 5, "F": 5, "F#": 6, "Gb": 6, "G": 7,
+	"G#": 8, "Ab": 8, "A": 9, "A#": 10, "Bb": 10, "B": 11, "Cb": 11,
 }
 
 // Other ways of writing a chord type, mapped to chords-db's suffix.
@@ -65,6 +87,9 @@ var suffixes = map[string]string{
 	"6/9": "69", "2": "add9", "sus2/4": "sus2sus4", "7sus": "7sus4", "M9": "maj9", "Maj9": "maj9",
 }
 
+// Chord types one instrument's data lacks, and the nearest it has.
+var nearest = map[string]string{"sus": "sus4"}
+
 // split reads a chord name into its root, chord type, and bass note.
 func split(name string) (root, quality, bass string, ok bool) {
 	name = strings.TrimSpace(name)
@@ -78,7 +103,7 @@ func split(name string) (root, quality, bass string, ok bool) {
 	root, rest := name[:n], name[n:]
 	if i := strings.LastIndex(rest, "/"); i >= 0 {
 		b := rest[i+1:]
-		if b != "" && b[0] >= 'A' && b[0] <= 'G' && (len(b) == 1 || (len(b) == 2 && (b[1] == '#' || b[1] == 'b'))) {
+		if _, ok := pitch[b]; ok {
 			rest, bass = rest[:i], b
 		}
 	}
@@ -94,9 +119,9 @@ func suffixFor(quality string) (string, bool) {
 }
 
 // find returns the positions for a root, suffix, and bass (bass may be "").
-func find(root, quality, bass string) ([]position, bool) {
-	loadOnce.Do(load)
-	key, ok := keys[root]
+func (l *library) find(root, quality, bass string) ([]position, bool) {
+	l.once.Do(l.load)
+	pc, ok := pitch[root]
 	if !ok {
 		return nil, false
 	}
@@ -113,25 +138,23 @@ func find(root, quality, bass string) ([]position, bool) {
 		default:
 			base = suffix
 		}
-		for _, b := range bassSpellings(bass) {
-			if p, ok := shapes[key+"|"+base+"/"+b]; ok {
-				return p, true
+		// chords-db names a bass by one spelling; try them all.
+		for spelling, b := range pitch {
+			if b == pitch[bass] {
+				if p, ok := l.shapes[shapeKey(pc, base+"/"+spelling)]; ok {
+					return p, true
+				}
 			}
 		}
 	}
-	p, ok := shapes[key+"|"+suffix]
-	return p, ok
-}
-
-// bassSpellings lists the ways chords-db might name a bass note.
-func bassSpellings(b string) []string {
-	out := []string{b}
-	for spelling, k := range keys {
-		if spelling != b && k == keys[b] {
-			out = append(out, spelling)
-		}
+	if p, ok := l.shapes[shapeKey(pc, suffix)]; ok {
+		return p, true
 	}
-	return out
+	if alt, ok := nearest[suffix]; ok {
+		p, ok := l.shapes[shapeKey(pc, alt)]
+		return p, ok
+	}
+	return nil, false
 }
 
 func toDefinition(name string, p position) ast.ChordDefinition {
@@ -147,7 +170,13 @@ func toDefinition(name string, p position) ast.ChordDefinition {
 // its bass when there is no shape for it). Frets count from BaseFret, as in
 // {define}; -1 is a muted string.
 func Lookup(name string) (ast.ChordDefinition, bool) {
-	v := Voicings(name)
+	return LookupFor(Guitar, name)
+}
+
+// LookupFor is Lookup for an instrument (Guitar or Ukulele); an unknown
+// instrument finds nothing.
+func LookupFor(instrument, name string) (ast.ChordDefinition, bool) {
+	v := VoicingsFor(instrument, name)
 	if len(v) == 0 {
 		return ast.ChordDefinition{}, false
 	}
@@ -156,11 +185,20 @@ func Lookup(name string) (ast.ChordDefinition, bool) {
 
 // Voicings returns every guitar shape for a chord name, most common first.
 func Voicings(name string) []ast.ChordDefinition {
+	return VoicingsFor(Guitar, name)
+}
+
+// VoicingsFor is Voicings for an instrument (Guitar or Ukulele).
+func VoicingsFor(instrument, name string) []ast.ChordDefinition {
+	l, ok := libraries[instrument]
+	if !ok {
+		return nil
+	}
 	root, quality, bass, ok := split(name)
 	if !ok {
 		return nil
 	}
-	ps, ok := find(root, quality, bass)
+	ps, ok := l.find(root, quality, bass)
 	if !ok {
 		return nil
 	}
