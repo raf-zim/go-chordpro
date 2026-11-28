@@ -7,6 +7,8 @@ import (
 	"html"
 	"io"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/chris-skud/go-chordpro/ast"
 	"github.com/chris-skud/go-chordpro/chord"
@@ -221,15 +223,16 @@ func (r *Renderer) writeLine(w *bufio.Writer, line ast.Line) {
 		switch v := t.(type) {
 		case ast.Chord:
 			lyric := nextLyric(line.Tokens, i+1)
-			fmt.Fprintf(w, `<span class="pair"><span class="chord" dir="ltr" data-chord="%s">%s</span><span class="lyric">%s</span></span>`,
-				html.EscapeString(r.transposeText(v.Raw)), html.EscapeString(r.transposeText(v.Raw)),
-				escapeLyric(lyric))
+			class, text := pairOf(line.Tokens, i, lyric)
+			fmt.Fprintf(w, `<span class="%s"><span class="chord" dir="ltr" data-chord="%s">%s</span><span class="lyric">%s</span></span>`,
+				class, html.EscapeString(r.transposeText(v.Raw)), html.EscapeString(r.transposeText(v.Raw)),
+				text)
 			i = consumeLyric(line.Tokens, i+1)
 		case ast.Annotation:
 			lyric := nextLyric(line.Tokens, i+1)
-			fmt.Fprintf(w, `<span class="pair"><span class="annotation">%s</span><span class="lyric">%s</span></span>`,
-				html.EscapeString(v.Text),
-				escapeLyric(lyric))
+			class, text := pairOf(line.Tokens, i, lyric)
+			fmt.Fprintf(w, `<span class="%s"><span class="annotation">%s</span><span class="lyric">%s</span></span>`,
+				class, html.EscapeString(v.Text), text)
 			i = consumeLyric(line.Tokens, i+1)
 		case ast.Lyric:
 			// A lyric run with no preceding chord: emit as bare lyric.
@@ -240,6 +243,58 @@ func (r *Renderer) writeLine(w *bufio.Writer, line ast.Line) {
 		}
 	}
 	fmt.Fprintln(w, `</p>`)
+}
+
+// pairOf gives the class and the escaped lyric of the pair for the chord or
+// annotation at position i, whose lyric is lyric. A pair that ends inside a
+// word (a letter on both sides of its end, as in "Su[F]sa[G7]nna") is
+// "pair in-word": drawn as a plain pair it widens to its chord and splits
+// the word, so a stylesheet can let its chord overhang instead. Such a pair
+// with no lyric of its own ("Su[C][G7]sanna") holds a zero-width space, not
+// the usual non-breaking space, which would split the word as well.
+func pairOf(tokens []ast.Token, i int, lyric string) (class, text string) {
+	before := lyric
+	if before == "" {
+		before = textBefore(tokens, i)
+	}
+	if !endsInWord(before) || !startsInWord(textAfter(tokens, consumeLyric(tokens, i+1))) {
+		return "pair", escapeLyric(lyric)
+	}
+	if lyric == "" {
+		return "pair in-word", "​"
+	}
+	return "pair in-word", html.EscapeString(lyric)
+}
+
+// textBefore is the lyric text before position i; textAfter, from i on.
+func textBefore(tokens []ast.Token, i int) string {
+	var b strings.Builder
+	for _, t := range tokens[:i] {
+		if l, ok := t.(ast.Lyric); ok {
+			b.WriteString(l.Text)
+		}
+	}
+	return b.String()
+}
+
+func textAfter(tokens []ast.Token, i int) string {
+	var b strings.Builder
+	for _, t := range tokens[i:] {
+		if l, ok := t.(ast.Lyric); ok {
+			b.WriteString(l.Text)
+		}
+	}
+	return b.String()
+}
+
+func endsInWord(s string) bool {
+	r, n := utf8.DecodeLastRuneInString(s)
+	return n > 0 && !unicode.IsSpace(r)
+}
+
+func startsInWord(s string) bool {
+	r, n := utf8.DecodeRuneInString(s)
+	return n > 0 && !unicode.IsSpace(r)
 }
 
 // nextLyric returns the text of the lyric token at position i, or "" if the
